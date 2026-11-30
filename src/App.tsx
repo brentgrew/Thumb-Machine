@@ -48,11 +48,11 @@ const STORAGE_PROJECT = 'thumb_machine_project_v1';
 
 const DEFAULT_FX: MasterFxSettings = {
   volume: 0.85,
-  drive: 0.14,
-  reverbMix: 0.32,
-  reverbDecay: 1.8,
-  delayMix: 0.28,
-  delayFeedback: 0.36,
+  drive: 0.12,
+  reverbMix: 0.24,
+  reverbDecay: 1.15,
+  delayMix: 0.2,
+  delayFeedback: 0.24,
   delayDivision: '3/16',
   swing: 0,
   compThreshold: -14,

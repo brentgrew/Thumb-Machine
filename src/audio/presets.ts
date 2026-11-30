@@ -773,8 +773,8 @@ export const FACTORY_PRESETS: SoundPreset[] = [
       tone: 0.74,     // trill depth + breath noise
       modRate: 34,    // classic pea-ball flutter speed in Hz
       gain: 0.76,
-      reverbSend: 0.32,
-      delaySend: 0.28,
+      reverbSend: 0.14,
+      delaySend: 0.1,
     }),
   },
   {
@@ -789,7 +789,7 @@ export const FACTORY_PRESETS: SoundPreset[] = [
     params: baseParams({
       baseFreq: 1760, // A6
       attack: 0.025,
-      decay: 0.78,
+      decay: 0.65,
       pitchEnv: -7, // glides up 7 semitones into pitch
       pitchDecay: 0.16,
       cutoff: 10000,
@@ -799,8 +799,8 @@ export const FACTORY_PRESETS: SoundPreset[] = [
       modRate: 6.2,  // vibrato speed
       waveform: 'sine',
       gain: 0.74,
-      reverbSend: 0.3,
-      delaySend: 0.32,
+      reverbSend: 0.12,
+      delaySend: 0.1,
     }),
   },
   {

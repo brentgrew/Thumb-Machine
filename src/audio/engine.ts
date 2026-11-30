@@ -23,11 +23,11 @@ function semitonesToRatio(semitones: number, cents = 0): number {
 
 function makeDriveCurve(amount: number): Float32Array<ArrayBuffer> {
   const k = Math.max(0.001, amount * 90);
-  const n = 2048;
+  const n = 2049; // odd length so center index maps exactly to x = 0 (zero DC offset)
   const curve = new Float32Array(new ArrayBuffer(n * 4));
   const deg = Math.PI / 180;
   for (let i = 0; i < n; i++) {
-    const x = (i * 2) / n - 1;
+    const x = (i * 2) / (n - 1) - 1;
     curve[i] = ((3 + k) * x * 20 * deg) / (Math.PI + k * Math.abs(x));
   }
   return curve;
@@ -116,11 +116,11 @@ class ThumbAudioEngine {
   private bpm = 128;
   private fx: MasterFxSettings = {
     volume: 0.85,
-    drive: 0.14,
-    reverbMix: 0.32,
-    reverbDecay: 1.8,
-    delayMix: 0.28,
-    delayFeedback: 0.36,
+    drive: 0.12,
+    reverbMix: 0.24,
+    reverbDecay: 1.15,
+    delayMix: 0.2,
+    delayFeedback: 0.24,
     delayDivision: '3/16',
     swing: 0,
     compThreshold: -14,
@@ -557,6 +557,13 @@ class ThumbAudioEngine {
       }
 
       voiceEntry.endTimerId = window.setTimeout(() => {
+        try {
+          voiceEntry.voiceInput.disconnect();
+          voiceEntry.outGain.disconnect();
+          voiceEntry.finalOut.disconnect();
+        } catch {
+          // already disconnected
+        }
         const set = this.activePadVoices.get(padId);
         if (set) {
           set.delete(voiceEntry);
