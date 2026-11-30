@@ -576,7 +576,7 @@ export const App: React.FC = () => {
         <div className="brand-cluster">
           <div className="brand-badge">
             <img
-              src="/favicon.svg"
+              src="./favicon.svg"
               alt="Thumb Machine Icon"
               className="brand-icon"
               width={32}
