@@ -7,6 +7,7 @@ import {
   Save,
   SlidersHorizontal,
   Sparkles,
+  Square,
   Volume2,
 } from 'lucide-react';
 import {
@@ -772,6 +773,14 @@ export const App: React.FC = () => {
               </div>
             )}
           </div>
+
+          <button
+            className={`btn-console ${soundingPadIds.size > 0 ? 'is-active' : ''}`}
+            onClick={() => audioEngine.stopAll()}
+            title="Stop All Sounds & Flush FX (Panic)"
+          >
+            <Square size={11} fill="currentColor" /> STOP ALL
+          </button>
 
           <Oscilloscope accent="#22d3ee" />
 

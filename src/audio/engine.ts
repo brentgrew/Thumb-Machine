@@ -163,6 +163,70 @@ class ThumbAudioEngine {
     this.activePadListeners.forEach((fn) => fn(snapshot));
   }
 
+  private resetSendFxBuffers() {
+    if (!this.ctx || !this.masterBus) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    // Tear down old reverb & delay nodes so ZERO residual tail can ever return
+    try {
+      this.reverbSend?.disconnect();
+      this.reverbConvolver?.disconnect();
+      this.reverbReturn?.disconnect();
+      this.delaySend?.disconnect();
+      this.delayLeft?.disconnect();
+      this.delayRight?.disconnect();
+      this.delayFilter?.disconnect();
+      this.delayFeedback?.disconnect();
+      this.delayReturn?.disconnect();
+    } catch {
+      // ignore
+    }
+
+    // Rebuild clean silent reverb bus
+    this.reverbSend = ctx.createGain();
+    this.reverbConvolver = ctx.createConvolver();
+    this.reverbConvolver.buffer = this.createReverbImpulse(ctx, this.fx.reverbDecay);
+    this.reverbReturn = ctx.createGain();
+    this.reverbReturn.gain.setValueAtTime(this.fx.reverbMix, now);
+
+    this.reverbSend.connect(this.reverbConvolver);
+    this.reverbConvolver.connect(this.reverbReturn);
+    this.reverbReturn.connect(this.masterBus);
+
+    // Rebuild clean silent ping-pong delay bus
+    this.delaySend = ctx.createGain();
+    this.delayLeft = ctx.createDelay(2.0);
+    this.delayRight = ctx.createDelay(2.0);
+    this.delayFeedback = ctx.createGain();
+    this.delayFeedback.gain.setValueAtTime(Math.min(0.82, this.fx.delayFeedback), now);
+    this.delayFilter = ctx.createBiquadFilter();
+    this.delayFilter.type = 'lowpass';
+    this.delayFilter.frequency.setValueAtTime(4600, now);
+    this.delayReturn = ctx.createGain();
+    this.delayReturn.gain.setValueAtTime(this.fx.delayMix, now);
+
+    const merger = ctx.createChannelMerger(2);
+    this.delaySend.connect(this.delayLeft);
+    this.delayLeft.connect(this.delayRight);
+    this.delayRight.connect(this.delayFilter);
+    this.delayFilter.connect(this.delayFeedback);
+    this.delayFeedback.connect(this.delayLeft);
+
+    this.delayLeft.connect(merger, 0, 0);
+    this.delayRight.connect(merger, 0, 1);
+    merger.connect(this.delayReturn);
+    this.delayReturn.connect(this.masterBus);
+
+    this.updateDelayTimes();
+  }
+
+  public stopAll() {
+    const padIds = Array.from(this.activePadVoices.keys());
+    padIds.forEach((id) => this.stopPad(id));
+    this.resetSendFxBuffers();
+  }
+
   public stopPad(padId: string) {
     const ctx = this.ctx;
     const now = ctx?.currentTime ?? 0;
@@ -175,7 +239,7 @@ class ThumbAudioEngine {
         try {
           voice.outGain.gain.cancelScheduledValues(now);
           voice.outGain.gain.setValueAtTime(voice.outGain.gain.value, now);
-          voice.outGain.gain.linearRampToValueAtTime(0, now + 0.01);
+          voice.outGain.gain.linearRampToValueAtTime(0, now + 0.008);
           window.setTimeout(() => {
             try {
               voice.voiceInput.disconnect();
@@ -184,7 +248,7 @@ class ThumbAudioEngine {
             } catch {
               // already disconnected
             }
-          }, 18);
+          }, 14);
         } catch {
           // ignore if already ended
         }
@@ -194,25 +258,8 @@ class ThumbAudioEngine {
       this.emitActivePads();
     }
 
-    // Also silence any ringing ping-pong delay / reverb tail from this pad
-    if (ctx && this.delayFeedback && this.delayReturn && this.reverbReturn) {
-      const prevFb = Math.min(0.82, this.fx.delayFeedback);
-      const prevDelMix = this.fx.delayMix;
-      const prevRevMix = this.fx.reverbMix;
-
-      this.delayFeedback.gain.cancelScheduledValues(now);
-      this.delayFeedback.gain.setValueAtTime(0, now);
-      this.delayReturn.gain.cancelScheduledValues(now);
-      this.delayReturn.gain.setValueAtTime(0, now);
-
-      this.reverbReturn.gain.cancelScheduledValues(now);
-      this.reverbReturn.gain.setValueAtTime(0, now);
-
-      // Restore send FX levels cleanly once the buffer clears
-      this.delayFeedback.gain.setValueAtTime(prevFb, now + 0.08);
-      this.delayReturn.gain.setTargetAtTime(prevDelMix, now + 0.08, 0.02);
-      this.reverbReturn.gain.setTargetAtTime(prevRevMix, now + 0.08, 0.02);
-    }
+    // Flush the reverb & delay buffers completely so zero echo/reverb tail lingers
+    this.resetSendFxBuffers();
   }
 
   public ensureContext(): AudioContext {
