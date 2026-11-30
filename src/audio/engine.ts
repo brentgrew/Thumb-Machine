@@ -116,11 +116,11 @@ class ThumbAudioEngine {
   private bpm = 128;
   private fx: MasterFxSettings = {
     volume: 0.85,
-    drive: 0.12,
-    reverbMix: 0.24,
+    drive: 0.08,
+    reverbMix: 0,
     reverbDecay: 1.15,
-    delayMix: 0.2,
-    delayFeedback: 0.24,
+    delayMix: 0,
+    delayFeedback: 0,
     delayDivision: '3/16',
     swing: 0,
     compThreshold: -14,
@@ -340,6 +340,7 @@ class ThumbAudioEngine {
     this.delayLeft = ctx.createDelay(2.0);
     this.delayRight = ctx.createDelay(2.0);
     this.delayFeedback = ctx.createGain();
+    this.delayFeedback.gain.value = Math.min(0.82, this.fx.delayFeedback);
     this.delayFilter = ctx.createBiquadFilter();
     this.delayFilter.type = 'lowpass';
     this.delayFilter.frequency.value = 4600;
