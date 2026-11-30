@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="chassis" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#222736"/>
+      <stop offset="100%" stop-color="#0f1219"/>
+    </linearGradient>
+    <linearGradient id="thumbPad" x1="10" y1="30" x2="36" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff7443"/>
+      <stop offset="100%" stop-color="#e54416"/>
+    </linearGradient>
+    <linearGradient id="cyanPad" x1="38" y1="10" x2="54" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38e8ff"/>
+      <stop offset="100%" stop-color="#0891b2"/>
+    </linearGradient>
+  </defs>
+  <!-- Hardware Chassis -->
+  <rect x="3" y="3" width="58" height="58" rx="14" fill="url(#chassis)" stroke="#384158" stroke-width="2.2"/>
+  <!-- Top-left small gold whistle pad -->
+  <rect x="10" y="10" width="12" height="14" rx="3.5" fill="#facc15"/>
+  <!-- Top-mid small purple wave pad -->
+  <rect x="25" y="10" width="12" height="14" rx="3.5" fill="#a855f7"/>
+  <!-- Top-right cyan synth pad -->
+  <rect x="40" y="10" width="14" height="14" rx="3.5" fill="url(#cyanPad)"/>
+  <!-- Oversized Bottom-Left THUMB Pad -->
+  <rect x="10" y="28" width="27" height="26" rx="5.5" fill="url(#thumbPad)"/>
+  <!-- Subtle thumbprint / soundwave arc inside thumb pad -->
+  <path d="M18 45C18 41.2 20.6 38.5 23.5 38.5C26.4 38.5 29 41.2 29 45" stroke="#fff" stroke-opacity="0.88" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M21.2 45C21.2 43.2 22.2 41.8 23.5 41.8C24.8 41.8 25.8 43.2 25.8 45" stroke="#fff" stroke-opacity="0.88" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Bottom-Right tall emerald/amber pads -->
+  <rect x="40" y="28" width="14" height="11.5" rx="3.5" fill="#f59e0b"/>
+  <rect x="40" y="42.5" width="14" height="11.5" rx="3.5" fill="#10b981"/>
+</svg>
