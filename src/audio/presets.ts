@@ -8,6 +8,7 @@ import {
   TimelinePlacement,
   TimelineTrack,
 } from '../types';
+import { EXPANSION_PRESETS } from './expansionPresets';
 
 export const DEFAULT_KEY_BINDS = [
   '1', '2', '3', '4', '5', '6',
@@ -38,7 +39,7 @@ const baseParams = (overrides: Partial<SoundParams>): SoundParams => ({
   ...overrides,
 });
 
-export const FACTORY_PRESETS: SoundPreset[] = [
+export const CORE_PRESETS: SoundPreset[] = [
   // ==================== DRUMS: KICKS ====================
   {
     id: 'kick-808-sub',
@@ -905,6 +906,8 @@ export const FACTORY_PRESETS: SoundPreset[] = [
     }),
   },
 ];
+
+export const FACTORY_PRESETS: SoundPreset[] = [...CORE_PRESETS, ...EXPANSION_PRESETS];
 
 export const LAYOUT_PRESETS: LayoutPreset[] = [
   {
