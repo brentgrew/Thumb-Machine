@@ -132,7 +132,13 @@ class ThumbAudioEngine {
 
   private activePadVoices = new Map<
     string,
-    Set<{ gain: GainNode; startTimerId: number; endTimerId: number }>
+    Set<{
+      voiceInput: GainNode;
+      outGain: GainNode;
+      finalOut: AudioNode;
+      startTimerId: number;
+      endTimerId: number;
+    }>
   >();
   private activePadListeners = new Set<(activeIds: Set<string>) => void>();
 
@@ -158,23 +164,55 @@ class ThumbAudioEngine {
   }
 
   public stopPad(padId: string) {
+    const ctx = this.ctx;
+    const now = ctx?.currentTime ?? 0;
     const set = this.activePadVoices.get(padId);
-    if (!set || set.size === 0) return;
-    const now = this.ctx?.currentTime ?? 0;
-    set.forEach((voice) => {
-      window.clearTimeout(voice.startTimerId);
-      window.clearTimeout(voice.endTimerId);
-      try {
-        voice.gain.gain.cancelScheduledValues(now);
-        voice.gain.gain.setValueAtTime(Math.max(0.0001, voice.gain.gain.value), now);
-        voice.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
-      } catch {
-        // ignore if already ended
-      }
-    });
-    set.clear();
-    this.activePadVoices.delete(padId);
-    this.emitActivePads();
+
+    if (set && set.size > 0) {
+      set.forEach((voice) => {
+        window.clearTimeout(voice.startTimerId);
+        window.clearTimeout(voice.endTimerId);
+        try {
+          voice.outGain.gain.cancelScheduledValues(now);
+          voice.outGain.gain.setValueAtTime(voice.outGain.gain.value, now);
+          voice.outGain.gain.linearRampToValueAtTime(0, now + 0.01);
+          window.setTimeout(() => {
+            try {
+              voice.voiceInput.disconnect();
+              voice.outGain.disconnect();
+              voice.finalOut.disconnect();
+            } catch {
+              // already disconnected
+            }
+          }, 18);
+        } catch {
+          // ignore if already ended
+        }
+      });
+      set.clear();
+      this.activePadVoices.delete(padId);
+      this.emitActivePads();
+    }
+
+    // Also silence any ringing ping-pong delay / reverb tail from this pad
+    if (ctx && this.delayFeedback && this.delayReturn && this.reverbReturn) {
+      const prevFb = Math.min(0.82, this.fx.delayFeedback);
+      const prevDelMix = this.fx.delayMix;
+      const prevRevMix = this.fx.reverbMix;
+
+      this.delayFeedback.gain.cancelScheduledValues(now);
+      this.delayFeedback.gain.setValueAtTime(0, now);
+      this.delayReturn.gain.cancelScheduledValues(now);
+      this.delayReturn.gain.setValueAtTime(0, now);
+
+      this.reverbReturn.gain.cancelScheduledValues(now);
+      this.reverbReturn.gain.setValueAtTime(0, now);
+
+      // Restore send FX levels cleanly once the buffer clears
+      this.delayFeedback.gain.setValueAtTime(prevFb, now + 0.08);
+      this.delayReturn.gain.setTargetAtTime(prevDelMix, now + 0.08, 0.02);
+      this.reverbReturn.gain.setTargetAtTime(prevRevMix, now + 0.08, 0.02);
+    }
   }
 
   public ensureContext(): AudioContext {
@@ -448,7 +486,9 @@ class ThumbAudioEngine {
       const endDelayMs = startDelayMs + durSec * 1000;
 
       const voiceEntry = {
-        gain: outGain,
+        voiceInput,
+        outGain,
+        finalOut,
         startTimerId: 0,
         endTimerId: 0,
       };
