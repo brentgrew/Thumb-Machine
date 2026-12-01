@@ -3,6 +3,7 @@ import {
   Copy,
   Download,
   GripVertical,
+  Minus,
   Music,
   Play,
   Plus,
@@ -506,12 +507,49 @@ export const MusicSheetTimeline: React.FC<MusicSheetTimelineProps> = ({
               <ZoomIn size={13} />
             </button>
 
+            <div className="stepper-group" title="Adjust total bars on the Music Sheet (1–128)">
+              <span className="stepper-label">BARS</span>
+              <button
+                className="stepper-btn"
+                onClick={() => {
+                  const next = Math.max(1, totalBars - 1);
+                  setTotalBars(next);
+                  setPlayheadBeat((pb) => Math.min(pb, next * 4 - 0.25));
+                }}
+                disabled={totalBars <= 1}
+                title="Subtract 1 bar"
+              >
+                <Minus size={12} />
+              </button>
+              <span className="stepper-val">{totalBars}</span>
+              <button
+                className="stepper-btn"
+                onClick={() => setTotalBars((b) => Math.min(128, b + 1))}
+                disabled={totalBars >= 128}
+                title="Add 1 bar"
+              >
+                <Plus size={12} />
+              </button>
+            </div>
             <button
               className="btn-chip"
-              onClick={() => setTotalBars((b) => Math.min(48, b + 4))}
-              title="Extend song length by 4 bars"
+              onClick={() => {
+                const next = Math.max(1, totalBars - 4);
+                setTotalBars(next);
+                setPlayheadBeat((pb) => Math.min(pb, next * 4 - 0.25));
+              }}
+              disabled={totalBars <= 1}
+              title="Subtract 4 bars"
             >
-              +4 Bars
+              -4
+            </button>
+            <button
+              className="btn-chip"
+              onClick={() => setTotalBars((b) => Math.min(128, b + 4))}
+              disabled={totalBars >= 128}
+              title="Add 4 bars"
+            >
+              +4
             </button>
             <button className="btn-chip" onClick={onAddTrack} title="Add a new staff track">
               +Track
