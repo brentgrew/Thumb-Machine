@@ -32,6 +32,7 @@ interface MusicSheetTimelineProps {
   onUpdatePlacement: (id: string, patch: Partial<TimelinePlacement>) => void;
   onDeletePlacement: (id: string) => void;
   onCreateOneShotSampling: (pad: PadConfig) => void;
+  onUpdateSampling: (clipId: string, patch: Partial<SamplingClip>) => void;
   onPreviewSampling: (clip: SamplingClip) => void;
 }
 
@@ -52,6 +53,7 @@ export const MusicSheetTimeline: React.FC<MusicSheetTimelineProps> = ({
   onUpdatePlacement,
   onDeletePlacement,
   onCreateOneShotSampling,
+  onUpdateSampling,
   onPreviewSampling,
 }) => {
   const [totalBars, setTotalBars] = useState(12);
@@ -66,6 +68,15 @@ export const MusicSheetTimeline: React.FC<MusicSheetTimelineProps> = ({
   );
   const [exporting, setExporting] = useState(false);
   const [draggingClipId, setDraggingClipId] = useState<string | null>(null);
+  const [editingStaffClipId, setEditingStaffClipId] = useState<string | null>(null);
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const noteDragRef = useRef<{
+    clipId: string;
+    noteId: string;
+    startY: number;
+    origPitch: number;
+    lastPitch: number;
+  } | null>(null);
 
   // Dragging / resizing placed blocks
   const dragStateRef = useRef<{
@@ -247,15 +258,43 @@ export const MusicSheetTimeline: React.FC<MusicSheetTimelineProps> = ({
 
     const onUp = () => {
       dragStateRef.current = null;
+      noteDragRef.current = null;
+    };
+
+    const onNoteMove = (e: PointerEvent) => {
+      const nd = noteDragRef.current;
+      if (!nd) return;
+      const dy = nd.startY - e.clientY;
+      const deltaSemis = Math.round(dy / 7);
+      const nextPitch = Math.max(-12, Math.min(18, nd.origPitch + deltaSemis));
+      if (nextPitch === nd.lastPitch) return;
+      nd.lastPitch = nextPitch;
+
+      const clip = clipsRef.current.find((c) => c.id === nd.clipId);
+      if (!clip || !clip.events) return;
+      const targetEvt = clip.events.find((ev) => ev.id === nd.noteId);
+      if (targetEvt) {
+        audioEngine.triggerSound(targetEvt.engine, targetEvt.params, {
+          velocity: targetEvt.velocity,
+          pitchOffset: nextPitch,
+        });
+      }
+      onUpdateSampling(nd.clipId, {
+        events: clip.events.map((ev) =>
+          ev.id === nd.noteId ? { ...ev, pitchOffset: nextPitch } : ev
+        ),
+      });
     };
 
     window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointermove', onNoteMove);
     window.addEventListener('pointerup', onUp);
     return () => {
       window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointermove', onNoteMove);
       window.removeEventListener('pointerup', onUp);
     };
-  }, [pxPerBeat, snapBeats, totalBeats, tracks, onUpdatePlacement]);
+  }, [pxPerBeat, snapBeats, totalBeats, tracks, onUpdatePlacement, onUpdateSampling]);
 
   const selectedPlacement = useMemo(
     () => placements.find((p) => p.id === selectedPlacementId) ?? null,
@@ -648,6 +687,13 @@ export const MusicSheetTimeline: React.FC<MusicSheetTimelineProps> = ({
                               width: `${widthPx}px`,
                               '--clip-color': clip.color,
                             } as React.CSSProperties}
+                            onDoubleClick={(e) => {
+                              e.stopPropagation();
+                              if (clip.kind !== 'audio') {
+                                setEditingStaffClipId(clip.id);
+                                setSelectedNoteId(clip.events?.[0]?.id ?? null);
+                              }
+                            }}
                             onPointerDown={(e) => {
                               if ((e.target as HTMLElement).dataset.resizeHandle) return;
                               e.stopPropagation();
@@ -822,6 +868,160 @@ export const MusicSheetTimeline: React.FC<MusicSheetTimelineProps> = ({
           </div>
         </div>
 
+        {/* Interactive Staff Note Editor Drawer (Drag individual notes up/down on the staff!) */}
+        {editingStaffClipId && (() => {
+          const editClip = samplings.find((c) => c.id === editingStaffClipId);
+          if (!editClip || !editClip.events) return null;
+          const totalClipSteps = Math.max(4, Math.round(editClip.bars * (editClip.stepsPerBar || 16)));
+          const selNote = editClip.events.find((ev) => ev.id === selectedNoteId) ?? null;
+
+          const nudgeSelected = (delta: number) => {
+            if (!selNote) return;
+            const nextPitch = Math.max(-12, Math.min(18, (selNote.pitchOffset || 0) + delta));
+            audioEngine.triggerSound(selNote.engine, selNote.params, {
+              velocity: selNote.velocity,
+              pitchOffset: nextPitch,
+            });
+            onUpdateSampling(editClip.id, {
+              events: editClip.events!.map((ev) =>
+                ev.id === selNote.id ? { ...ev, pitchOffset: nextPitch } : ev
+              ),
+            });
+          };
+
+          const deleteSelectedNote = () => {
+            if (!selNote) return;
+            onUpdateSampling(editClip.id, {
+              events: editClip.events!.filter((ev) => ev.id !== selNote.id),
+            });
+            setSelectedNoteId(null);
+          };
+
+          return (
+            <div className="staff-editor-drawer">
+              <div className="staff-editor-header">
+                <div className="panel-heading">
+                  <span className="lane-dot" style={{ background: editClip.color }} />
+                  <span>STAFF NOTE EDITOR — {editClip.name}</span>
+                  <span className="muted-meta">
+                    Drag any notehead UP or DOWN on the staff to change its pitch
+                  </span>
+                </div>
+                <div className="toolbar-right">
+                  {selNote && (
+                    <>
+                      <span className="lcd-readout">
+                        {selNote.label}: {(selNote.pitchOffset || 0) >= 0 ? `+${selNote.pitchOffset || 0}` : selNote.pitchOffset}st
+                      </span>
+                      <button className="btn-chip" onClick={() => nudgeSelected(1)}>
+                        ▲ Pitch +1
+                      </button>
+                      <button className="btn-chip" onClick={() => nudgeSelected(-1)}>
+                        ▼ Pitch -1
+                      </button>
+                      <button className="btn-danger-xs" onClick={deleteSelectedNote}>
+                        <Trash2 size={12} /> Del Note
+                      </button>
+                    </>
+                  )}
+                  <button className="btn-chip" onClick={() => onPreviewSampling(editClip)}>
+                    <Play size={12} /> Preview
+                  </button>
+                  <button className="btn-chip" onClick={() => setEditingStaffClipId(null)}>
+                    Done
+                  </button>
+                </div>
+              </div>
+
+              <div className="staff-editor-canvas">
+                <svg className="staff-editor-svg" viewBox="0 0 920 140" preserveAspectRatio="none">
+                  {/* 5 Musical Staff Lines */}
+                  {[32, 50, 68, 86, 104].map((y) => (
+                    <line
+                      key={y}
+                      x1={0}
+                      y1={y}
+                      x2={920}
+                      y2={y}
+                      stroke="rgba(255,255,255,0.18)"
+                      strokeWidth={1}
+                    />
+                  ))}
+                  {/* Beat vertical guides */}
+                  {Array.from({ length: totalClipSteps }, (_, s) => (
+                    <line
+                      key={s}
+                      x1={32 + (s / totalClipSteps) * 868}
+                      y1={12}
+                      x2={32 + (s / totalClipSteps) * 868}
+                      y2={128}
+                      stroke={s % 4 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.05)'}
+                      strokeWidth={1}
+                    />
+                  ))}
+                  {/* Draggable Noteheads */}
+                  {editClip.events.map((ev) => {
+                    const x = 32 + (ev.step / totalClipSteps) * 868 + 10;
+                    const pitch = ev.pitchOffset || 0;
+                    const y = Math.max(14, Math.min(126, 74 - pitch * 4.2));
+                    const isSel = ev.id === selectedNoteId;
+                    return (
+                      <g
+                        key={ev.id}
+                        className="draggable-staff-note"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          setSelectedNoteId(ev.id);
+                          audioEngine.triggerSound(ev.engine, ev.params, {
+                            velocity: ev.velocity,
+                            pitchOffset: pitch,
+                          });
+                          noteDragRef.current = {
+                            clipId: editClip.id,
+                            noteId: ev.id,
+                            startY: e.clientY,
+                            origPitch: pitch,
+                            lastPitch: pitch,
+                          };
+                        }}
+                      >
+                        <line
+                          x1={x + 6}
+                          y1={y}
+                          x2={x + 6}
+                          y2={Math.max(8, y - 28)}
+                          stroke={isSel ? '#fff' : ev.color}
+                          strokeWidth={2}
+                        />
+                        <ellipse
+                          cx={x}
+                          cy={y}
+                          rx={7.5}
+                          ry={5.5}
+                          fill={ev.color}
+                          stroke={isSel ? '#fff' : 'rgba(0,0,0,0.6)'}
+                          strokeWidth={isSel ? 2.2 : 1}
+                          transform={`rotate(-18 ${x} ${y})`}
+                        />
+                        <text
+                          x={x}
+                          y={y + 17}
+                          textAnchor="middle"
+                          fill="#cbd5e1"
+                          fontSize="9.5"
+                          fontFamily="JetBrains Mono, monospace"
+                        >
+                          {pitch === 0 ? '0' : pitch > 0 ? `+${pitch}` : pitch}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Bottom Selected Placement Bar */}
         <div className="sheet-footer-bar">
           {selectedPlacement && selectedClip ? (
@@ -870,6 +1070,21 @@ export const MusicSheetTimeline: React.FC<MusicSheetTimelineProps> = ({
                   />
                   <span>{Math.round(selectedPlacement.gain * 100)}%</span>
                 </label>
+
+                {selectedClip.kind !== 'audio' && (
+                  <button
+                    className={`btn-chip ${editingStaffClipId === selectedClip.id ? 'btn-accent' : ''}`}
+                    onClick={() => {
+                      setEditingStaffClipId((curr) =>
+                        curr === selectedClip.id ? null : selectedClip.id
+                      );
+                      setSelectedNoteId(selectedClip.events?.[0]?.id ?? null);
+                    }}
+                    title="Open Staff Note Editor to drag individual notes up/down"
+                  >
+                    <Music size={12} /> Edit Staff Notes
+                  </button>
+                )}
 
                 <button
                   className="btn-chip"

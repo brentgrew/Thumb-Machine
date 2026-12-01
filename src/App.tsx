@@ -899,6 +899,11 @@ export const App: React.FC = () => {
               setPlacements((prev) => prev.filter((p) => p.id !== id))
             }
             onCreateOneShotSampling={handleCreateOneShotSampling}
+            onUpdateSampling={(clipId, patch) =>
+              setSamplings((prev) =>
+                prev.map((c) => (c.id === clipId ? { ...c, ...patch } : c))
+              )
+            }
             onPreviewSampling={handlePreviewSampling}
           />
         )}

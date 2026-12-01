@@ -31,7 +31,22 @@ interface SamplerStudioProps {
 
 interface StepCell {
   velocity: number; // 0 = off, 0.55 = soft, 0.85 = med, 1.0 = accent
-  pitchOffset: number; // semitones
+  pitchOffset: number; // semitones (-12 to +24)
+}
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const PIANO_ROLL_OFFSETS = Array.from({ length: 25 }, (_, i) => 12 - i); // +12 down to -12
+
+function formatSemitoneNote(offset: number): string {
+  const idx = ((offset % 12) + 12) % 12;
+  const octShift = Math.floor(offset / 12);
+  const name = NOTE_NAMES[idx];
+  return octShift === 0 ? name : `${name}${octShift > 0 ? `+${octShift}` : octShift}`;
+}
+
+function isBlackKey(offset: number): boolean {
+  const idx = ((offset % 12) + 12) % 12;
+  return idx === 1 || idx === 3 || idx === 6 || idx === 8 || idx === 10;
 }
 
 export const SamplerStudio: React.FC<SamplerStudioProps> = ({
@@ -57,6 +72,7 @@ export const SamplerStudio: React.FC<SamplerStudioProps> = ({
   const [isRecordingSteps, setIsRecordingSteps] = useState(false);
   const [currentStep, setCurrentStep] = useState(-1);
   const [pitchEditMode, setPitchEditMode] = useState(false);
+  const [pianoRollPadId, setPianoRollPadId] = useState<string | null>(null);
 
   // Audio capture states
   const [captureMode, setCaptureMode] = useState<'none' | 'resample' | 'mic'>('none');
@@ -173,17 +189,56 @@ export const SamplerStudio: React.FC<SamplerStudioProps> = ({
       const row = { ...(prev[pad.id] ?? {}) };
       const existing = row[step];
       if (pitchEditMode && existing) {
-        const nextPitch = existing.pitchOffset >= 12 ? -5 : existing.pitchOffset + 2;
+        const nextPitch = existing.pitchOffset >= 12 ? -12 : existing.pitchOffset + 1;
         row[step] = { ...existing, pitchOffset: nextPitch };
+        audioEngine.triggerSound(pad.engine, pad.params, {
+          padId: pad.id,
+          velocity: existing.velocity,
+          pitchOffset: nextPitch,
+        });
       } else if (!existing) {
         row[step] = { velocity: shiftKey ? 1.0 : 0.85, pitchOffset: 0 };
         onTriggerPad(pad, shiftKey ? 1.0 : 0.85);
       } else if (shiftKey) {
-        // Cycle velocity: 0.85 -> 1.0 -> 0.5 -> delete
+        // Cycle velocity: 0.85 -> 1.0 -> 0.5
         const nextVel = existing.velocity < 0.95 ? 1.0 : 0.52;
         row[step] = { ...existing, velocity: nextVel };
       } else {
         delete row[step];
+      }
+      return { ...prev, [pad.id]: row };
+    });
+  };
+
+  const nudgeStepPitch = (pad: PadConfig, step: number, delta: number) => {
+    setGrid((prev) => {
+      const row = { ...(prev[pad.id] ?? {}) };
+      const existing = row[step];
+      if (!existing) return prev;
+      const nextPitch = Math.max(-12, Math.min(24, existing.pitchOffset + delta));
+      row[step] = { ...existing, pitchOffset: nextPitch };
+      audioEngine.triggerSound(pad.engine, pad.params, {
+        padId: pad.id,
+        velocity: existing.velocity,
+        pitchOffset: nextPitch,
+      });
+      return { ...prev, [pad.id]: row };
+    });
+  };
+
+  const setPianoRollNote = (pad: PadConfig, step: number, pitchOffset: number) => {
+    setGrid((prev) => {
+      const row = { ...(prev[pad.id] ?? {}) };
+      const existing = row[step];
+      if (existing && existing.pitchOffset === pitchOffset) {
+        delete row[step];
+      } else {
+        row[step] = { velocity: existing?.velocity ?? 0.9, pitchOffset };
+        audioEngine.triggerSound(pad.engine, pad.params, {
+          padId: pad.id,
+          velocity: 0.9,
+          pitchOffset,
+        });
       }
       return { ...prev, [pad.id]: row };
     });
@@ -515,15 +570,25 @@ export const SamplerStudio: React.FC<SamplerStudioProps> = ({
                   gridTemplateColumns: `170px repeat(${totalSteps}, minmax(26px, 1fr))`,
                 }}
               >
-                <button
-                  className="seq-lane-label"
-                  onClick={() => onTriggerPad(pad, 0.92)}
-                  title={`Click to audition ${pad.label}`}
-                >
-                  <span className="lane-dot" style={{ background: pad.color }} />
-                  <span className="lane-name">{pad.label}</span>
-                  <span className="lane-key">{pad.keyBind}</span>
-                </button>
+                <div className="seq-lane-label-wrap">
+                  <button
+                    className="seq-lane-label"
+                    onClick={() => onTriggerPad(pad, 0.92)}
+                    title={`Click to audition ${pad.label}`}
+                  >
+                    <span className="lane-dot" style={{ background: pad.color }} />
+                    <span className="lane-name">{pad.label}</span>
+                  </button>
+                  <button
+                    className={`seq-piano-btn ${pianoRollPadId === pad.id ? 'active' : ''}`}
+                    onClick={() =>
+                      setPianoRollPadId((curr) => (curr === pad.id ? null : pad.id))
+                    }
+                    title={`Open Piano Roll to set musical notes for ${pad.label}`}
+                  >
+                    Notes
+                  </button>
+                </div>
 
                 {Array.from({ length: totalSteps }, (_, s) => {
                   const cell = row[s];
@@ -544,17 +609,22 @@ export const SamplerStudio: React.FC<SamplerStudioProps> = ({
                           : undefined
                       }
                       onClick={(e) => toggleCell(pad, s, e.shiftKey)}
+                      onWheel={(e) => {
+                        if (!cell) return;
+                        e.preventDefault();
+                        nudgeStepPitch(pad, s, e.deltaY < 0 ? 1 : -1);
+                      }}
                       title={
                         cell
-                          ? `Step ${s + 1} · Vel ${Math.round(cell.velocity * 100)}%${
-                              cell.pitchOffset ? ` · ${cell.pitchOffset > 0 ? '+' : ''}${cell.pitchOffset}st` : ''
-                            }`
+                          ? `Step ${s + 1} · Note ${formatSemitoneNote(cell.pitchOffset)} (${
+                              cell.pitchOffset >= 0 ? `+${cell.pitchOffset}` : cell.pitchOffset
+                            }st) · Scroll wheel to change pitch`
                           : `Add ${pad.label} on step ${s + 1}`
                       }
                     >
                       {cell && cell.pitchOffset !== 0 ? (
                         <span className="step-pitch-tag">
-                          {cell.pitchOffset > 0 ? `+${cell.pitchOffset}` : cell.pitchOffset}
+                          {formatSemitoneNote(cell.pitchOffset)}
                         </span>
                       ) : null}
                     </button>
@@ -564,6 +634,81 @@ export const SamplerStudio: React.FC<SamplerStudioProps> = ({
             );
           })}
         </div>
+
+        {/* Interactive 2-Octave Piano Roll Drawer for setting exact musical notes */}
+        {pianoRollPadId && (() => {
+          const activePad = pads.find((p) => p.id === pianoRollPadId);
+          if (!activePad) return null;
+          const padRow = grid[activePad.id] ?? {};
+          return (
+            <div className="piano-roll-drawer">
+              <div className="piano-roll-header">
+                <div className="panel-heading">
+                  <span className="lane-dot" style={{ background: activePad.color }} />
+                  <span>PIANO ROLL — {activePad.label}</span>
+                  <span className="muted-meta">
+                    Click any grid cell to place/move a note · Click keys on left to preview
+                  </span>
+                </div>
+                <button
+                  className="btn-chip"
+                  onClick={() => setPianoRollPadId(null)}
+                >
+                  Close Piano Roll
+                </button>
+              </div>
+              <div className="piano-roll-scroll">
+                {PIANO_ROLL_OFFSETS.map((semi) => {
+                  const black = isBlackKey(semi);
+                  const isRoot = semi === 0;
+                  return (
+                    <div
+                      key={semi}
+                      className={`pr-row ${black ? 'is-black' : ''} ${isRoot ? 'is-root' : ''}`}
+                      style={{
+                        gridTemplateColumns: `72px repeat(${totalSteps}, minmax(24px, 1fr))`,
+                      }}
+                    >
+                      <button
+                        className={`pr-key ${black ? 'is-black' : ''} ${isRoot ? 'is-root' : ''}`}
+                        onClick={() =>
+                          audioEngine.triggerSound(activePad.engine, activePad.params, {
+                            padId: activePad.id,
+                            velocity: 0.9,
+                            pitchOffset: semi,
+                          })
+                        }
+                        title={`Preview ${formatSemitoneNote(semi)} (${semi >= 0 ? `+${semi}` : semi}st)`}
+                      >
+                        <span>{formatSemitoneNote(semi)}</span>
+                        <em>{semi === 0 ? 'ROOT' : semi > 0 ? `+${semi}` : semi}</em>
+                      </button>
+                      {Array.from({ length: totalSteps }, (_, s) => {
+                        const cell = padRow[s];
+                        const isHere = Boolean(cell && cell.pitchOffset === semi);
+                        return (
+                          <button
+                            key={s}
+                            className={`pr-cell ${s % 4 === 0 ? 'is-beat' : ''} ${
+                              isHere ? 'is-on' : ''
+                            } ${currentStep === s ? 'is-now' : ''}`}
+                            style={
+                              isHere
+                                ? ({ '--cell-color': activePad.color } as React.CSSProperties)
+                                : undefined
+                            }
+                            onClick={() => setPianoRollNote(activePad, s, semi)}
+                            title={`Step ${s + 1} · ${formatSemitoneNote(semi)}`}
+                          />
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </section>
 
       {/* Right Sampling Bin Preview */}
