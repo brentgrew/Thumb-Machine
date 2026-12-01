@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   ArrowRight,
   Copy,
+  Eye,
+  EyeOff,
   Grid2x2Plus,
   LayoutGrid,
   Minus,
@@ -76,6 +78,7 @@ export const PadMatrix: React.FC<PadMatrixProps> = ({
   onApplyLayoutPreset,
 }) => {
   const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [showPadOverlays, setShowPadOverlays] = useState<boolean>(true);
 
   const handlePadPointerDown = (
     e: React.PointerEvent<HTMLDivElement>,
@@ -110,6 +113,15 @@ export const PadMatrix: React.FC<PadMatrixProps> = ({
           >
             <SlidersHorizontal size={14} />
             {editLayoutMode ? 'Done Editing Layout' : 'Customize Layout'}
+          </button>
+
+          <button
+            className={`btn-toggle ${!showPadOverlays ? 'is-active' : ''}`}
+            onClick={() => setShowPadOverlays((v) => !v)}
+            title="Hide or show the Stop and Sound buttons on each pad to prevent accidental clicks while playing"
+          >
+            {showPadOverlays ? <Eye size={14} /> : <EyeOff size={14} />}
+            {showPadOverlays ? 'Pad Overlays: ON' : 'Pad Overlays: OFF'}
           </button>
         </div>
 
@@ -254,30 +266,36 @@ export const PadMatrix: React.FC<PadMatrixProps> = ({
                       <VolumeX size={11} />
                     </span>
                   )}
-                  <button
-                    className={`pad-stop-btn ${isSounding ? 'is-active' : ''}`}
-                    title={`Stop ${pad.label} sound immediately`}
-                    aria-label={`Stop ${pad.label}`}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onStopPad(pad.id);
-                    }}
-                  >
-                    <Square size={9} fill="currentColor" />
-                  </button>
-                  <button
-                    className="pad-sound-btn"
-                    title="Assign sound from Sound Library"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelectPad(pad.id);
-                      onOpenSoundMenu(pad.id);
-                    }}
-                  >
-                    <Music2 size={11} />
-                    {clampedColSpan > 1 || editLayoutMode ? <span>Sound</span> : null}
-                  </button>
+                  {(showPadOverlays || editLayoutMode) && (
+                    <>
+                      {showPadOverlays && (
+                        <button
+                          className={`pad-stop-btn ${isSounding ? 'is-active' : ''}`}
+                          title={`Stop ${pad.label} sound immediately`}
+                          aria-label={`Stop ${pad.label}`}
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onStopPad(pad.id);
+                          }}
+                        >
+                          <Square size={9} fill="currentColor" />
+                        </button>
+                      )}
+                      <button
+                        className="pad-sound-btn"
+                        title="Assign sound from Sound Library"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectPad(pad.id);
+                          onOpenSoundMenu(pad.id);
+                        }}
+                      >
+                        <Music2 size={11} />
+                        {clampedColSpan > 1 || editLayoutMode ? <span>Sound</span> : null}
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
 
